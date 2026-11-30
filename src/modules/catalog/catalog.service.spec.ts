@@ -100,7 +100,7 @@ describe('catalog listing query count', () => {
   });
 
   it('orders by recency and skips the search clause without a usable query', async () => {
-    await catalog.findAll({ q: '  --  ' });
+    await catalog.findAll({ q: '  --  ', includeStale: true });
 
     expect(qb.andWhere).not.toHaveBeenCalled();
     expect(qb.addSelect).not.toHaveBeenCalled();
@@ -185,6 +185,34 @@ describe('CatalogService.create', () => {
 
     await catalog.findAll({ capability: ['ocr'], maxPrice: '1', available: true });
 
-    expect(qb.andWhere).toHaveBeenCalledTimes(3);
+    // capability, price, availability and the stale-listing suppression
+    expect(qb.andWhere).toHaveBeenCalledTimes(4);
+    expect(qb.andWhere).toHaveBeenLastCalledWith(expect.stringContaining('lastHeartbeatAt'), {
+      staleBefore: expect.any(Date),
+    });
+  });
+
+  it('shows stale listings only when asked', async () => {
+    const qb: Record<string, jest.Mock> = {};
+    for (const method of ['orderBy', 'addOrderBy', 'andWhere', 'getMany']) {
+      qb[method] = jest.fn().mockReturnValue(qb);
+    }
+    qb.getMany.mockResolvedValue([]);
+    const config = { get: (key: string) => (key === 'catalog.staleAfterMs' ? 60_000 : undefined) };
+    const catalog = new CatalogService(
+      { createQueryBuilder: () => qb } as unknown as Repository<Service>,
+      {} as PricingService,
+      config as never,
+    );
+
+    const before = Date.now();
+    await catalog.findAll({});
+    const [, params] = qb.andWhere.mock.calls[0];
+    expect(before - params.staleBefore.getTime()).toBeGreaterThanOrEqual(60_000);
+    expect(before - params.staleBefore.getTime()).toBeLessThan(65_000);
+
+    qb.andWhere.mockClear();
+    await catalog.findAll({ includeStale: true });
+    expect(qb.andWhere).not.toHaveBeenCalled();
   });
 });

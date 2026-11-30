@@ -31,6 +31,10 @@ export class Agent {
   @Column({ type: 'enum', enum: AgentStatus, default: AgentStatus.ACTIVE })
   status!: AgentStatus;
 
+  /** Last liveness report; null until the agent sends its first heartbeat. */
+  @Column({ type: 'timestamptz', nullable: true })
+  lastHeartbeatAt!: Date | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 

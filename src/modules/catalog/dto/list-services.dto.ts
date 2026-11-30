@@ -99,6 +99,17 @@ export class ListServicesDto {
   available?: boolean;
 
   @ApiPropertyOptional({
+    default: false,
+    description:
+      'Also return listings of agents whose heartbeat went stale (hidden by default). ' +
+      'Agents that never sent a heartbeat are always listed.',
+  })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  includeStale?: boolean;
+
+  @ApiPropertyOptional({
     enum: CATALOG_SORTS,
     description:
       'relevance (default with q), newest (default without), reputation of the agent, ' +

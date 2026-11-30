@@ -26,6 +26,7 @@ export type ServiceWithTariffs = Service & { tariffs: Tariff[] };
 export class CatalogService {
   private readonly rankWeights: RankWeights;
   private readonly neutralReputation: number;
+  private readonly staleAfterMs: number;
 
   constructor(
     @InjectRepository(Service)
@@ -36,6 +37,7 @@ export class CatalogService {
     this.rankWeights = config?.get<RankWeights>('catalog.rankWeights') ?? DEFAULT_RANK_WEIGHTS;
     this.neutralReputation =
       config?.get<number>('catalog.neutralReputation') ?? DEFAULT_NEUTRAL_REPUTATION;
+    this.staleAfterMs = config?.get<number>('catalog.staleAfterMs') ?? 300_000;
   }
 
   async create(data: CreateServiceDto): Promise<Service> {
@@ -74,6 +76,8 @@ export class CatalogService {
       maxPrice: query.maxPrice,
       currency: query.currency,
       available: query.available,
+      // Stale listings are suppressed unless explicitly asked for.
+      staleBefore: query.includeStale ? undefined : new Date(Date.now() - this.staleAfterMs),
     });
     const search = normalizeSearchQuery(query.q);
     if (search) {

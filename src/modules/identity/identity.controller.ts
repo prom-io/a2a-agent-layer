@@ -6,11 +6,16 @@ import { RegisterAgentDto } from './dto/register-agent.dto';
 import { UpdateAgentDto } from './dto/update-agent.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/auth/roles.enum';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AgentHeartbeatService, HeartbeatAck, HeartbeatCaller } from './agent-heartbeat.service';
 
 @ApiTags('agents')
 @Controller('agents')
 export class IdentityController {
-  constructor(private readonly identityService: IdentityService) {}
+  constructor(
+    private readonly identityService: IdentityService,
+    private readonly heartbeats: AgentHeartbeatService,
+  ) {}
 
   @Post()
   @Roles(Role.OPERATOR, Role.ADMIN)
@@ -37,6 +42,23 @@ export class IdentityController {
   @ApiResponse({ status: 404, description: 'Agent not found' })
   async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<Agent> {
     return this.identityService.findOne(id);
+  }
+
+  @Post(':id/heartbeat')
+  @Roles(Role.AGENT, Role.OPERATOR, Role.ADMIN, Role.SERVICE)
+  @ApiOperation({
+    summary: 'Report that the agent is alive; listings of agents that stop reporting are hidden',
+  })
+  @ApiParam({ name: 'id', description: 'Agent UUID' })
+  @ApiResponse({ status: 201, description: 'Heartbeat recorded, with the deadline for the next one' })
+  @ApiResponse({ status: 403, description: 'An agent token for a different agent' })
+  @ApiResponse({ status: 404, description: 'Agent not found' })
+  @ApiResponse({ status: 409, description: 'Agent is inactive' })
+  async heartbeat(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: HeartbeatCaller,
+  ): Promise<HeartbeatAck> {
+    return this.heartbeats.beat(id, user ?? {});
   }
 
   @Patch(':id')

@@ -15,6 +15,11 @@ export interface CatalogFilters {
   maxPrice?: string;
   currency?: string;
   available?: boolean;
+  /**
+   * Hide listings of agents whose last heartbeat is older than this. Agents
+   * that never sent one are not affected.
+   */
+  staleBefore?: Date;
 }
 
 /**
@@ -106,6 +111,14 @@ export function applyCatalogFilters<T extends ObjectLiteral>(
       `(${alias}.available = true AND EXISTS ` +
       `(SELECT 1 FROM "agents" a WHERE a."id" = ${alias}.agentId AND a."status" = 'active'))`;
     qb.andWhere(filters.available ? availability : `NOT ${availability}`);
+  }
+
+  if (filters.staleBefore !== undefined) {
+    qb.andWhere(
+      `NOT EXISTS (SELECT 1 FROM "agents" ha WHERE ha."id" = ${alias}.agentId ` +
+        `AND ha."lastHeartbeatAt" < :staleBefore)`,
+      { staleBefore: filters.staleBefore },
+    );
   }
 
   return qb;

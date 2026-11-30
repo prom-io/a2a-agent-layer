@@ -118,6 +118,16 @@ describe('applyCatalogFilters', () => {
     expect(clause.startsWith('NOT (s.available = true AND EXISTS')).toBe(true);
   });
 
+  it('hides listings of agents whose heartbeat went stale, not of silent ones', () => {
+    const staleBefore = new Date('2026-12-01T10:00:00Z');
+    const [[clause, params]] = run({ staleBefore });
+
+    expect(clause).toBe(
+      'NOT EXISTS (SELECT 1 FROM "agents" ha WHERE ha."id" = s.agentId AND ha."lastHeartbeatAt" < :staleBefore)',
+    );
+    expect(params).toEqual({ staleBefore });
+  });
+
   it('combines filters with AND, one clause each', () => {
     expect(
       run({ capabilities: ['ocr'], minPrice: '0', available: true }).map(([clause]) =>
