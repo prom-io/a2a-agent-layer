@@ -1,10 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UsageRecord } from './entities/usage-record.entity';
 import { Receipt } from './entities/receipt.entity';
 import { BlockchainService } from '../../common/blockchain/blockchain.service';
 import { randomUUID } from 'crypto';
+import { WebhooksService } from '../webhooks/webhooks.service';
+import { receiptEventData, usageEventData, WebhookEvent } from '../webhooks/webhook-events';
 
 @Injectable()
 export class MeteringService {
@@ -16,11 +18,13 @@ export class MeteringService {
     @InjectRepository(Receipt)
     private readonly receiptRepo: Repository<Receipt>,
     private readonly blockchainService: BlockchainService,
+    @Optional() private readonly webhooks?: WebhooksService,
   ) {}
 
   async recordUsage(data: Partial<UsageRecord>): Promise<UsageRecord> {
-    const record = this.usageRepo.create(data);
-    return this.usageRepo.save(record);
+    const record = await this.usageRepo.save(this.usageRepo.create(data));
+    this.webhooks?.publish(WebhookEvent.USAGE_RECORDED, usageEventData(record));
+    return record;
   }
 
   async getUsageBySession(sessionId: string): Promise<UsageRecord[]> {
@@ -57,6 +61,7 @@ export class MeteringService {
     });
 
     const saved = await this.receiptRepo.save(receipt);
+    this.webhooks?.publish(WebhookEvent.RECEIPT_ISSUED, receiptEventData(saved));
     this.logger.log(`Receipt created for session ${params.sessionId}, nonce: ${nonce}`);
     return saved;
   }

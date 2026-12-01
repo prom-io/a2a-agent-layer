@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -15,6 +16,8 @@ import { withRetry } from '../../common/blockchain/retry.util';
 import { RegisterAgentDto } from './dto/register-agent.dto';
 import { UpdateAgentDto } from './dto/update-agent.dto';
 import { verifyDidController } from './did-controller';
+import { WebhooksService } from '../webhooks/webhooks.service';
+import { agentEventData, WebhookEvent } from '../webhooks/webhook-events';
 
 @Injectable()
 export class IdentityService {
@@ -26,6 +29,7 @@ export class IdentityService {
     private readonly agentRepo: Repository<Agent>,
     private readonly blockchainService: BlockchainService,
     private readonly configService: ConfigService,
+    @Optional() private readonly webhooks?: WebhooksService,
   ) {
     this.registryAddress = this.configService.get<string>('AGENT_REGISTRY_ADDRESS', '');
   }
@@ -65,6 +69,7 @@ export class IdentityService {
       owner: claim.owner.toLowerCase(),
     });
     const saved = await this.agentRepo.save(agent);
+    this.webhooks?.publish(WebhookEvent.AGENT_REGISTERED, agentEventData(saved));
 
     if (this.registryAddress) {
       try {
@@ -111,6 +116,7 @@ export class IdentityService {
     const agent = await this.findOne(id);
     Object.assign(agent, data);
     const saved = await this.agentRepo.save(agent);
+    this.webhooks?.publish(WebhookEvent.AGENT_UPDATED, agentEventData(saved));
 
     if (this.registryAddress && (data.publicKey || data.endpoint)) {
       try {
@@ -141,6 +147,7 @@ export class IdentityService {
     const agent = await this.findOne(id);
     agent.status = AgentStatus.INACTIVE;
     const saved = await this.agentRepo.save(agent);
+    this.webhooks?.publish(WebhookEvent.AGENT_DEACTIVATED, agentEventData(saved));
 
     if (this.registryAddress) {
       try {

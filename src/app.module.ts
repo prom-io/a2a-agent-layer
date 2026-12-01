@@ -17,6 +17,7 @@ import { databaseConfig } from './config/database.config';
 import { blockchainConfig } from './config/blockchain.config';
 import { reputationConfig } from './config/reputation.config';
 import { catalogConfig } from './config/catalog.config';
+import { webhooksConfig } from './config/webhooks.config';
 import { BlockchainModule } from './common/blockchain/blockchain.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
@@ -32,7 +33,7 @@ import { ReputationModule } from './modules/reputation/reputation.module';
     AppMiddlewareModule,
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [blockchainConfig, securityConfig, reputationConfig, catalogConfig],
+      load: [blockchainConfig, securityConfig, reputationConfig, catalogConfig, webhooksConfig],
     }),
     TypeOrmModule.forRootAsync(databaseConfig),
     ThrottlerModule.forRootAsync({
