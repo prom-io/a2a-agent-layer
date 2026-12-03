@@ -17,6 +17,16 @@ export class WebhookSubscription {
   @Column({ type: 'text', array: true })
   events!: WebhookEvent[];
 
+  /**
+   * HMAC key of the deliveries. Returned once, when the subscription is
+   * created or the secret rotated, and never listed again.
+   */
+  @Column({ type: 'varchar', length: 64 })
+  secret!: string;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  secretRotatedAt!: Date | null;
+
   @Column({ default: true })
   active!: boolean;
 

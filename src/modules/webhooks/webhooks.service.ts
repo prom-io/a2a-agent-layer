@@ -14,6 +14,10 @@ import { WebhookDelivery, WebhookDeliveryStatus } from './entities/webhook-deliv
 import { WebhookSubscription } from './entities/webhook-subscription.entity';
 import { WebhookEnvelope, WebhookEvent } from './webhook-events';
 import { WebhookTransport } from './webhook-transport';
+import { buildSignatureHeader, generateWebhookSecret, SIGNATURE_HEADER } from './webhook-signature';
+
+/** A subscription as listed: everything but the secret. */
+export type WebhookSubscriptionView = Omit<WebhookSubscription, 'secret'>;
 
 const MAX_ERROR_LENGTH = 500;
 const MAX_DELIVERY_PAGE = 200;
@@ -47,6 +51,7 @@ export class WebhooksService implements OnModuleDestroy {
     this.maxSubscriptions = config.get<number>('webhooks.maxSubscriptionsPerOwner', 20);
   }
 
+  /** The only responses that carry the secret are this one and rotateSecret(). */
   async create(owner: string, dto: CreateWebhookDto): Promise<WebhookSubscription> {
     if (!this.allowHttp && !dto.url.toLowerCase().startsWith('https://')) {
       throw new BadRequestException('Webhook url must use https');
@@ -61,13 +66,27 @@ export class WebhooksService implements OnModuleDestroy {
         url: dto.url,
         events: dto.events,
         description: dto.description ?? null,
+        secret: generateWebhookSecret(),
+        secretRotatedAt: null,
         active: true,
       }),
     );
   }
 
-  async list(owner: string): Promise<WebhookSubscription[]> {
-    return this.subscriptions.find({ where: { owner }, order: { createdAt: 'ASC' } });
+  async list(owner: string): Promise<WebhookSubscriptionView[]> {
+    const rows = await this.subscriptions.find({ where: { owner }, order: { createdAt: 'ASC' } });
+    return rows.map(withoutSecret);
+  }
+
+  /**
+   * Replaces the secret. Deliveries signed from now on verify only against
+   * the new one, so a receiver should accept both until it has switched.
+   */
+  async rotateSecret(id: string, owner: string, now = new Date()): Promise<WebhookSubscription> {
+    const subscription = await this.findOwned(id, owner);
+    subscription.secret = generateWebhookSecret();
+    subscription.secretRotatedAt = now;
+    return this.subscriptions.save(subscription);
   }
 
   /** Someone else's subscription answers 404, exactly like a missing one. */
@@ -180,16 +199,24 @@ export class WebhooksService implements OnModuleDestroy {
     };
   }
 
+  // Signed at send time, so every attempt carries a fresh timestamp and the
+  // receiver's tolerance window applies to the attempt, not to the event.
   protected headers(
     delivery: WebhookDelivery,
-    _subscription: WebhookSubscription,
-    _body: string,
+    subscription: WebhookSubscription,
+    body: string,
   ): Record<string, string> {
     return {
+      [SIGNATURE_HEADER]: buildSignatureHeader(subscription.secret, body),
       'Content-Type': 'application/json',
       'User-Agent': 'a2a-agent-layer-webhooks/1',
       'X-Prom-Event': delivery.event,
       'X-Prom-Delivery': delivery.id,
     };
   }
+}
+
+export function withoutSecret(subscription: WebhookSubscription): WebhookSubscriptionView {
+  const { secret: _secret, ...view } = subscription;
+  return view;
 }

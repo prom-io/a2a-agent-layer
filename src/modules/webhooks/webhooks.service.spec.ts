@@ -11,6 +11,7 @@ import {
 } from './webhook-events';
 import { WebhookTransport } from './webhook-transport';
 import { WebhooksService } from './webhooks.service';
+import { SECRET_PATTERN, verifySignatureHeader } from './webhook-signature';
 
 const config = (values: Record<string, unknown> = {}) =>
   ({ get: (key: string, fallback?: unknown) => (key in values ? values[key] : fallback) }) as ConfigService;
@@ -21,6 +22,7 @@ const subscription = (overrides: Partial<WebhookSubscription> = {}) =>
     owner: 'operator-1',
     url: 'https://hooks.example.com/prom',
     events: [WebhookEvent.USAGE_RECORDED],
+    secret: 'f'.repeat(64),
     active: true,
     ...overrides,
   }) as WebhookSubscription;
@@ -71,6 +73,26 @@ describe('WebhooksService', () => {
       });
 
       expect(created).toMatchObject({ owner: 'operator-1', active: true, description: null });
+      expect(created.secret).toMatch(SECRET_PATTERN);
+    });
+
+    it('never lists the secret', async () => {
+      subscriptions.find.mockResolvedValue([subscription()]);
+
+      const [listed] = await service.list('operator-1');
+
+      expect(listed).not.toHaveProperty('secret');
+      expect(listed.id).toBe('sub-1');
+    });
+
+    it('rotates the secret of an owned subscription', async () => {
+      const now = new Date('2026-12-03T00:00:00Z');
+
+      const rotated = await service.rotateSecret('sub-1', 'operator-1', now);
+
+      expect(rotated.secret).toMatch(SECRET_PATTERN);
+      expect(rotated.secret).not.toBe('f'.repeat(64));
+      expect(rotated.secretRotatedAt).toEqual(now);
     });
 
     it('refuses plain http when it is not allowed', async () => {
@@ -133,6 +155,9 @@ describe('WebhooksService', () => {
         'X-Prom-Delivery': 'del-1',
       });
       expect(timeout).toBe(5_000);
+      expect(
+        verifySignatureHeader({ secret: 'f'.repeat(64), header: headers['X-Prom-Signature'], body }),
+      ).toMatchObject({ valid: true });
       expect(saved.at(-1)).toMatchObject({
         status: WebhookDeliveryStatus.DELIVERED,
         attempts: 1,

@@ -18,7 +18,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CreateWebhookDto } from './dto/create-webhook.dto';
 import { WebhookDelivery } from './entities/webhook-delivery.entity';
 import { WebhookSubscription } from './entities/webhook-subscription.entity';
-import { WebhooksService } from './webhooks.service';
+import { WebhookSubscriptionView, WebhooksService } from './webhooks.service';
 
 interface Caller {
   userId: string;
@@ -32,7 +32,10 @@ export class WebhooksController {
 
   @Post()
   @ApiOperation({ summary: 'Subscribe a URL to agent and usage events' })
-  @ApiResponse({ status: 201, description: 'Subscription created' })
+  @ApiResponse({
+    status: 201,
+    description: 'Subscription created; the response carries the signing secret, shown only once',
+  })
   @ApiResponse({ status: 400, description: 'Invalid URL or unknown event' })
   @ApiResponse({ status: 409, description: 'Subscription limit reached' })
   async create(
@@ -44,8 +47,20 @@ export class WebhooksController {
 
   @Get()
   @ApiOperation({ summary: "List the caller's subscriptions" })
-  async list(@CurrentUser() caller: Caller): Promise<WebhookSubscription[]> {
+  async list(@CurrentUser() caller: Caller): Promise<WebhookSubscriptionView[]> {
     return this.webhooks.list(caller.userId);
+  }
+
+  @Post(':id/rotate-secret')
+  @ApiOperation({ summary: 'Replace the signing secret; the new one is returned once' })
+  @ApiParam({ name: 'id', description: 'Subscription UUID' })
+  @ApiResponse({ status: 201, description: 'Subscription with the new secret' })
+  @ApiResponse({ status: 404, description: 'No such subscription for this caller' })
+  async rotateSecret(
+    @CurrentUser() caller: Caller,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<WebhookSubscription> {
+    return this.webhooks.rotateSecret(id, caller.userId);
   }
 
   @Get(':id/deliveries')
