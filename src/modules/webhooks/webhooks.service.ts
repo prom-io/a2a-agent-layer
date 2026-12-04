@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ArrayContains, Repository } from 'typeorm';
+import { ArrayContains, LessThanOrEqual, Repository } from 'typeorm';
 import { CreateWebhookDto } from './dto/create-webhook.dto';
 import { WebhookDelivery, WebhookDeliveryStatus } from './entities/webhook-delivery.entity';
 import { WebhookSubscription } from './entities/webhook-subscription.entity';
@@ -21,6 +21,7 @@ export type WebhookSubscriptionView = Omit<WebhookSubscription, 'secret'>;
 
 const MAX_ERROR_LENGTH = 500;
 const MAX_DELIVERY_PAGE = 200;
+const HTTP_GONE = 410;
 
 /**
  * Webhook subscriptions and event fan-out.
@@ -36,6 +37,10 @@ export class WebhooksService implements OnModuleDestroy {
   private readonly timeoutMs: number;
   private readonly allowHttp: boolean;
   private readonly maxSubscriptions: number;
+  private readonly maxAttempts: number;
+  private readonly baseDelayMs: number;
+  private readonly maxDelayMs: number;
+  private readonly jitterPercent: number;
   private readonly inFlight = new Set<Promise<void>>();
 
   constructor(
@@ -49,6 +54,10 @@ export class WebhooksService implements OnModuleDestroy {
     this.timeoutMs = config.get<number>('webhooks.timeoutMs', 5_000);
     this.allowHttp = config.get<boolean>('webhooks.allowHttp', true);
     this.maxSubscriptions = config.get<number>('webhooks.maxSubscriptionsPerOwner', 20);
+    this.maxAttempts = config.get<number>('webhooks.retry.maxAttempts', 6);
+    this.baseDelayMs = config.get<number>('webhooks.retry.baseDelayMs', 10_000);
+    this.maxDelayMs = config.get<number>('webhooks.retry.maxDelayMs', 3_600_000);
+    this.jitterPercent = config.get<number>('webhooks.retry.jitterPercent', 10);
   }
 
   /** The only responses that carry the secret are this one and rotateSecret(). */
@@ -152,7 +161,71 @@ export class WebhooksService implements OnModuleDestroy {
     }
   }
 
-  /** One HTTP attempt; the outcome is written to the delivery row. */
+  /** Failed deliveries whose next attempt is due, oldest first. */
+  async findDueDeliveries(now: Date, limit: number): Promise<WebhookDelivery[]> {
+    return this.deliveries.find({
+      where: { status: WebhookDeliveryStatus.FAILED, nextAttemptAt: LessThanOrEqual(now) },
+      order: { nextAttemptAt: 'ASC' },
+      take: limit,
+    });
+  }
+
+  /** Next attempt of a failed delivery; gives up if its subscription is gone or paused. */
+  async redeliver(delivery: WebhookDelivery, now = new Date()): Promise<WebhookDelivery> {
+    const subscription = await this.subscriptions.findOne({ where: { id: delivery.subscriptionId } });
+    if (!subscription || !subscription.active) {
+      delivery.status = WebhookDeliveryStatus.EXHAUSTED;
+      delivery.nextAttemptAt = null;
+      delivery.lastError = 'subscription is no longer active';
+      return this.deliveries.save(delivery);
+    }
+    return this.deliver(delivery, subscription, now);
+  }
+
+  /**
+   * Manual replay by the owner, e.g. after fixing their endpoint. Works on
+   * failed and exhausted deliveries alike and grants a fresh attempt budget;
+   * a delivered one is refused, receivers dedupe on the id anyway.
+   */
+  async replay(
+    subscriptionId: string,
+    deliveryId: string,
+    owner: string,
+    now = new Date(),
+  ): Promise<WebhookDelivery> {
+    const subscription = await this.findOwned(subscriptionId, owner);
+    const delivery = await this.deliveries.findOne({ where: { id: deliveryId, subscriptionId } });
+    if (!delivery) throw new NotFoundException(`Delivery ${deliveryId} not found`);
+    if (delivery.status === WebhookDeliveryStatus.DELIVERED) {
+      throw new ConflictException(`Delivery ${deliveryId} was already delivered`);
+    }
+    if (!subscription.active) {
+      subscription.active = true;
+      await this.subscriptions.save(subscription);
+    }
+    delivery.attempts = 0;
+    return this.deliver(delivery, subscription, now);
+  }
+
+  /**
+   * Delay before attempt `attempts + 1`: base, 2x base, 4x base ... capped at
+   * maxDelayMs, then shortened by a random share of up to jitterPercent.
+   */
+  backoffMs(attempts: number, random: () => number = Math.random): number {
+    const exponent = Math.min(Math.max(attempts - 1, 0), 30);
+    const delay = Math.min(this.baseDelayMs * 2 ** exponent, this.maxDelayMs);
+    const jitter = Math.floor(delay * (this.jitterPercent / 100) * random());
+    return delay - jitter;
+  }
+
+  /**
+   * One HTTP attempt; the outcome is written to the delivery row.
+   *
+   *   2xx            -> delivered
+   *   410 Gone       -> exhausted, and the subscription is paused
+   *   anything else  -> failed, retried after backoffMs(attempts);
+   *                     exhausted once maxAttempts is reached
+   */
   async deliver(
     delivery: WebhookDelivery,
     subscription: WebhookSubscription,
@@ -182,9 +255,21 @@ export class WebhooksService implements OnModuleDestroy {
       delivery.responseStatus = null;
       delivery.lastError = String((error as Error).message ?? error).slice(0, MAX_ERROR_LENGTH);
     }
+    delivery.nextAttemptAt = null;
     if (delivery.status === WebhookDeliveryStatus.FAILED) {
+      if (delivery.responseStatus === HTTP_GONE) {
+        // The subscriber says the endpoint is gone for good: stop sending to it.
+        delivery.status = WebhookDeliveryStatus.EXHAUSTED;
+        subscription.active = false;
+        await this.subscriptions.save(subscription);
+      } else if (delivery.attempts >= this.maxAttempts) {
+        delivery.status = WebhookDeliveryStatus.EXHAUSTED;
+      } else {
+        delivery.nextAttemptAt = new Date(now.getTime() + this.backoffMs(delivery.attempts));
+      }
       this.logger.warn(
-        `Webhook ${delivery.event} to subscription ${subscription.id} failed: ${delivery.lastError}`,
+        `Webhook ${delivery.event} to subscription ${subscription.id} failed ` +
+          `(attempt ${delivery.attempts}/${this.maxAttempts}, now ${delivery.status}): ${delivery.lastError}`,
       );
     }
     return this.deliveries.save(delivery);

@@ -75,6 +75,21 @@ export class WebhooksController {
     return this.webhooks.listDeliveries(id, caller.userId, limit);
   }
 
+  @Post(':id/deliveries/:deliveryId/replay')
+  @ApiOperation({ summary: 'Send a failed or exhausted delivery again now' })
+  @ApiParam({ name: 'id', description: 'Subscription UUID' })
+  @ApiParam({ name: 'deliveryId', description: 'Delivery UUID' })
+  @ApiResponse({ status: 201, description: 'The delivery after the new attempt' })
+  @ApiResponse({ status: 404, description: 'No such subscription or delivery for this caller' })
+  @ApiResponse({ status: 409, description: 'The delivery already succeeded' })
+  async replay(
+    @CurrentUser() caller: Caller,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('deliveryId', ParseUUIDPipe) deliveryId: string,
+  ): Promise<WebhookDelivery> {
+    return this.webhooks.replay(id, deliveryId, caller.userId);
+  }
+
   @Delete(':id')
   @HttpCode(204)
   @ApiOperation({ summary: 'Remove a subscription and its delivery history' })
