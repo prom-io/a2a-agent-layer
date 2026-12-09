@@ -5,6 +5,7 @@ export enum WebhookEvent {
   AGENT_DEACTIVATED = 'agent.deactivated',
   USAGE_RECORDED = 'usage.recorded',
   RECEIPT_ISSUED = 'receipt.issued',
+  QUOTA_EXCEEDED = 'quota.exceeded',
 }
 
 export const WEBHOOK_EVENTS = Object.values(WebhookEvent);
@@ -42,6 +43,7 @@ export function usageEventData(record: {
   id: string;
   sessionId: string;
   agentId: string;
+  consumerId?: string | null;
   tokensUsed: number;
   cpuMs: number;
   bytesIn: string | number;
@@ -52,6 +54,7 @@ export function usageEventData(record: {
     usageId: record.id,
     sessionId: record.sessionId,
     agentId: record.agentId,
+    consumerId: record.consumerId ?? null,
     tokensUsed: record.tokensUsed,
     cpuMs: record.cpuMs,
     bytesIn: String(record.bytesIn),

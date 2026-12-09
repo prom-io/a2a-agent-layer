@@ -15,6 +15,8 @@ interface ErrorResponseBody {
   path: string;
   timestamp: string;
   requestId?: string;
+  /** Structured context a client can act on, e.g. which quota was hit. */
+  details?: unknown;
 }
 
 @Catch()
@@ -29,6 +31,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
     let error = 'Internal Server Error';
+    let details: unknown;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -37,6 +40,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         const resp = exceptionResponse as Record<string, any>;
         message = resp.message || exception.message;
         error = resp.error || exception.name;
+        details = resp.details;
       } else {
         message = exceptionResponse as string;
       }
@@ -64,7 +68,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       path: request.url,
       timestamp: new Date().toISOString(),
       ...(requestId ? { requestId } : {}),
+      ...(details !== undefined && status < 500 ? { details } : {}),
     };
+
+    const retryAfter = (exception as { retryAfterSeconds?: unknown })?.retryAfterSeconds;
+    if (typeof retryAfter === 'number' && Number.isFinite(retryAfter) && retryAfter > 0) {
+      response.setHeader('Retry-After', String(Math.ceil(retryAfter)));
+    }
 
     response.status(status).json(body);
   }

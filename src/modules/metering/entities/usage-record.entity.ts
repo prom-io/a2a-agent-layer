@@ -16,6 +16,10 @@ export class UsageRecord {
   @Column()
   agentId!: string;
 
+  /** DID of the calling agent; null for usage recorded before quotas existed. */
+  @Column({ type: 'varchar', nullable: true })
+  consumerId!: string | null;
+
   @Column({ type: 'int' })
   tokensUsed!: number;
 

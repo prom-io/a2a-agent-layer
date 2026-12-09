@@ -27,6 +27,7 @@ import { ProtocolModule } from './modules/protocol/protocol.module';
 import { PolicyModule } from './modules/policy/policy.module';
 import { HealthModule } from './modules/health/health.module';
 import { ReputationModule } from './modules/reputation/reputation.module';
+import { QuotasModule } from './modules/quotas/quotas.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { ReputationModule } from './modules/reputation/reputation.module';
     PolicyModule,
     HealthModule,
     ReputationModule,
+    QuotasModule,
   ],
   providers: [
     {

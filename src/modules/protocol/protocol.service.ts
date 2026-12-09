@@ -6,6 +6,7 @@ import { BlockchainService } from '../../common/blockchain/blockchain.service';
 import { hashCanonicalRequest } from '../../common/crypto/request-canonicalization';
 import { NonceStoreService } from './nonce-store.service';
 import { PolicyEvaluatorService } from '../policy/policy-evaluator.service';
+import { QuotasService } from '../quotas/quotas.service';
 
 @Injectable()
 export class ProtocolService {
@@ -17,6 +18,7 @@ export class ProtocolService {
     private readonly blockchainService: BlockchainService,
     private readonly nonceStore: NonceStoreService,
     private readonly policyEvaluator: PolicyEvaluatorService,
+    private readonly quotas: QuotasService,
   ) {}
 
   async handleRequest(dto: A2aRequestDto): Promise<{
@@ -58,6 +60,15 @@ export class ProtocolService {
       resource: dto.sessionId,
     });
 
+    // Checked before any work and before usage is written, with the same
+    // token estimate the metering below uses.
+    const estimatedTokens = Math.ceil(JSON.stringify(dto.requestPayload).length / 4);
+    await this.quotas.assertWithinQuota(dto.agentFromId, dto.agentToId, {
+      requests: 1,
+      tokens: estimatedTokens,
+      bytes: JSON.stringify(dto.requestPayload).length,
+    });
+
     const startTime = Date.now();
 
     const resultPayload = {
@@ -84,6 +95,7 @@ export class ProtocolService {
     await this.meteringService.recordUsage({
       sessionId: dto.sessionId,
       agentId: dto.agentToId,
+      consumerId: dto.agentFromId,
       tokensUsed: usageMetrics.tokensUsed,
       cpuMs: usageMetrics.cpuMs,
       bytesIn: String(usageMetrics.bytesIn),
