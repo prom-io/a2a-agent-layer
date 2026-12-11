@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Param, Body, Query, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
-import { PricingService } from './pricing.service';
+import { PricingService, TariffQuote } from './pricing.service';
+import { CreateTariffDto, QuoteDto } from './dto/create-tariff.dto';
 import { Tariff } from './entities/tariff.entity';
 
 @ApiTags('tariffs')
@@ -11,8 +12,8 @@ export class PricingController {
   @Post()
   @ApiOperation({ summary: 'Create a tariff for a service' })
   @ApiResponse({ status: 201, description: 'Tariff created' })
-  @ApiResponse({ status: 400, description: 'Invalid tariff payload' })
-  async create(@Body() body: Partial<Tariff>): Promise<Tariff> {
+  @ApiResponse({ status: 400, description: 'Invalid tariff payload or tier breakpoints' })
+  async create(@Body() body: CreateTariffDto): Promise<Tariff> {
     return this.pricingService.create(body);
   }
 
@@ -24,6 +25,18 @@ export class PricingController {
     @Query('serviceId', new ParseUUIDPipe({ optional: true })) serviceId?: string,
   ): Promise<Tariff[]> {
     return this.pricingService.findAll({ serviceId });
+  }
+
+  @Post(':id/quote')
+  @ApiOperation({ summary: 'Price a number of units under a tariff, with its tier breakdown' })
+  @ApiParam({ name: 'id', description: 'Tariff UUID' })
+  @ApiResponse({ status: 201, description: 'Exact total and one line per tier used' })
+  @ApiResponse({ status: 404, description: 'Tariff not found' })
+  async quote(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: QuoteDto,
+  ): Promise<TariffQuote> {
+    return this.pricingService.quote(id, body.units);
   }
 
   @Get(':id')

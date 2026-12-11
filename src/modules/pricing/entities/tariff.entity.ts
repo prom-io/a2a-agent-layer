@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
   Index,
 } from 'typeorm';
+import { PriceTier, TierMode } from '../tiered-pricing';
 
 export enum TariffType {
   PER_REQUEST = 'per_request',
@@ -44,6 +45,13 @@ export class Tariff {
 
   @Column({ type: 'varchar', nullable: true })
   metadataHash!: string | null;
+
+  /** Volume breakpoints; null for a flat basePrice per unit. */
+  @Column({ type: 'jsonb', nullable: true })
+  tiers!: PriceTier[] | null;
+
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  tierMode!: TierMode | null;
 
   @CreateDateColumn()
   createdAt!: Date;

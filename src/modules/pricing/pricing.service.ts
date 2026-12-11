@@ -1,7 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Tariff } from './entities/tariff.entity';
+import { CreateTariffDto } from './dto/create-tariff.dto';
+import { priceFlat, priceTiered, TieredQuote, validateTiers } from './tiered-pricing';
+
+export interface TariffQuote extends TieredQuote {
+  tariffId: string;
+  currency: string;
+  tiered: boolean;
+}
 
 @Injectable()
 export class PricingService {
@@ -10,9 +18,35 @@ export class PricingService {
     private readonly tariffRepo: Repository<Tariff>,
   ) {}
 
-  async create(data: Partial<Tariff>): Promise<Tariff> {
-    const tariff = this.tariffRepo.create(data);
+  /**
+   * Creates a tariff. Tiers are checked as a whole (ascending bounds, one
+   * unbounded last tier) before anything is written; without an explicit
+   * basePrice a tiered tariff lists at its first tier's unit price.
+   */
+  async create(data: CreateTariffDto): Promise<Tariff> {
+    if (data.tiers) {
+      const problems = validateTiers(data.tiers);
+      if (problems.length > 0) throw new BadRequestException(problems);
+    } else if (data.tierMode) {
+      throw new BadRequestException('tierMode needs tiers');
+    }
+    const tariff = this.tariffRepo.create({
+      ...data,
+      basePrice: data.basePrice ?? data.tiers?.[0].unitPrice,
+      tiers: data.tiers ?? null,
+      tierMode: data.tiers ? (data.tierMode ?? 'graduated') : null,
+    });
     return this.tariffRepo.save(tariff);
+  }
+
+  /** Exact price of `units` under a tariff, line by line. */
+  async quote(id: string, units: string): Promise<TariffQuote> {
+    const tariff = await this.tariffRepo.findOneBy({ id });
+    if (!tariff) throw new NotFoundException(`Tariff ${id} not found`);
+    const quote = tariff.tiers
+      ? priceTiered(units, tariff.tiers, tariff.tierMode ?? 'graduated')
+      : priceFlat(units, tariff.basePrice);
+    return { tariffId: tariff.id, currency: tariff.currency, tiered: tariff.tiers !== null, ...quote };
   }
 
   /**
