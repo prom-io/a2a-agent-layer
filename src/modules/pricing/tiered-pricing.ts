@@ -121,22 +121,27 @@ export function priceTiered(
   if (problems.length > 0) throw new RangeError(`Invalid tiers: ${problems.join('; ')}`);
   const units = parseUnits(unitsInput);
   const lines: QuoteLine[] = [];
+  // Summed as scaled integers: line amounts can exceed what a tariff price
+  // may be, so they are never parsed back from their printed form.
+  let total = 0n;
+  const add = (index: number, from: bigint, to: bigint) => {
+    const price = parsePrice(tiers[index].unitPrice);
+    total += price * (to - from + 1n);
+    lines.push(line(index, from, to, price));
+  };
 
   if (units > 0n && mode === 'volume') {
-    const index = tierIndexOf(tiers, units);
-    const price = parsePrice(tiers[index].unitPrice);
-    lines.push(line(index, 1n, units, price));
+    add(tierIndexOf(tiers, units), 1n, units);
   } else if (units > 0n) {
     let lower = 0n;
     for (let index = 0; index < tiers.length && lower < units; index += 1) {
       const bound = tiers[index].upTo;
       const upper = bound === null || BigInt(bound) > units ? units : BigInt(bound);
-      if (upper > lower) lines.push(line(index, lower + 1n, upper, parsePrice(tiers[index].unitPrice)));
+      if (upper > lower) add(index, lower + 1n, upper);
       lower = upper;
     }
   }
 
-  const total = lines.reduce((sum, entry) => sum + parsePrice(entry.amount), 0n);
   return { mode, units: units.toString(), total: formatPrice(total), lines };
 }
 
