@@ -28,6 +28,7 @@ import { PolicyModule } from './modules/policy/policy.module';
 import { HealthModule } from './modules/health/health.module';
 import { ReputationModule } from './modules/reputation/reputation.module';
 import { QuotasModule } from './modules/quotas/quotas.module';
+import { IdempotencyModule } from './common/idempotency/idempotency.module';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { QuotasModule } from './modules/quotas/quotas.module';
     MetricsModule,
     TracingModule,
     AuthModule,
+    IdempotencyModule,
     BlockchainModule,
     IdentityModule,
     CatalogModule,
