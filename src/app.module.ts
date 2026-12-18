@@ -29,6 +29,8 @@ import { HealthModule } from './modules/health/health.module';
 import { ReputationModule } from './modules/reputation/reputation.module';
 import { QuotasModule } from './modules/quotas/quotas.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
+import { DelegationModule } from './modules/delegation/delegation.module';
+import { DelegationKeyGuard, DelegationScopeGuard } from './modules/delegation/delegation.guards';
 
 @Module({
   imports: [
@@ -58,6 +60,7 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module';
     HealthModule,
     ReputationModule,
     QuotasModule,
+    DelegationModule,
   ],
   providers: [
     {
@@ -68,6 +71,12 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module';
       provide: APP_GUARD,
       useClass: ApiKeyGuard,
     },
+    // Before JwtAuthGuard: a request carrying a delegated sub-key is
+    // authenticated by it and must not be asked for a bearer token.
+    {
+      provide: APP_GUARD,
+      useExisting: DelegationKeyGuard,
+    },
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
@@ -75,6 +84,11 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module';
     {
       provide: APP_GUARD,
       useClass: RolesGuard,
+    },
+    // After the role checks: confines sub-keys to their scopes.
+    {
+      provide: APP_GUARD,
+      useExisting: DelegationScopeGuard,
     },
   ],
 })

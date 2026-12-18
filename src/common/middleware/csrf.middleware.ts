@@ -25,6 +25,7 @@ export class CsrfMiddleware implements NestMiddleware {
     const cookieName = this.config.get<string>('security.csrf.cookieName', 'a2a.csrf');
     const headerName = this.config.get<string>('security.csrf.headerName', 'x-csrf-token');
     const apiKeyHeader = this.config.get<string>('security.apiKeys.header', 'x-api-key');
+    const delegationHeader = this.config.get<string>('security.delegation.header', 'x-delegation-key');
 
     const existing = this.readCookie(req, cookieName);
     if (!existing || !this.isValid(existing)) {
@@ -39,7 +40,9 @@ export class CsrfMiddleware implements NestMiddleware {
     }
 
     if (SAFE_METHODS.has(req.method)) return next();
-    if (req.headers.authorization || req.headers[apiKeyHeader]) return next();
+    if (req.headers.authorization || req.headers[apiKeyHeader] || req.headers[delegationHeader]) {
+      return next();
+    }
 
     const cookieToken = this.readCookie(req, cookieName);
     const headerToken = req.headers[headerName];

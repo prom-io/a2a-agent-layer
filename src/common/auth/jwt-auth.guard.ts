@@ -18,8 +18,9 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
     // ApiKeyGuard runs first and populates request.user for service callers.
     // Those requests carry no bearer token, so passport would reject them.
-    const request = context.switchToHttp().getRequest<{ apiKeyAuth?: boolean }>();
-    if (request.apiKeyAuth) return true;
+    // The same goes for callers authenticated by a delegated sub-key.
+    const request = context.switchToHttp().getRequest<{ apiKeyAuth?: boolean; delegated?: boolean }>();
+    if (request.apiKeyAuth || request.delegated) return true;
 
     return super.canActivate(context);
   }

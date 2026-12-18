@@ -142,4 +142,14 @@ describe('CsrfMiddleware', () => {
     );
     expect(next).toHaveBeenCalled();
   });
+
+  it('exempts callers presenting a delegated sub-key', () => {
+    const next = jest.fn();
+    build().use(
+      request({ method: 'POST', headers: { 'x-delegation-key': 'pdk_0123456789ab_x' } }),
+      reply(),
+      next as NextFunction,
+    );
+    expect(next).toHaveBeenCalled();
+  });
 });

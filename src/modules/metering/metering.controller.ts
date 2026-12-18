@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
 import { MeteringService } from './metering.service';
 import { UsageRecord } from './entities/usage-record.entity';
 import { Receipt } from './entities/receipt.entity';
+import { DelegationScope, RequireScope } from '../delegation/delegation-scopes';
 
 @ApiTags('metering')
 @Controller()
@@ -10,6 +11,7 @@ export class MeteringController {
   constructor(private readonly meteringService: MeteringService) {}
 
   @Post('usage')
+  @RequireScope(DelegationScope.USAGE_WRITE)
   @ApiOperation({ summary: 'Record a usage event for an agent session' })
   @ApiResponse({ status: 201, description: 'Usage recorded' })
   @ApiResponse({ status: 400, description: 'Invalid usage payload' })
@@ -18,6 +20,7 @@ export class MeteringController {
   }
 
   @Get('usage/:sessionId')
+  @RequireScope(DelegationScope.USAGE_READ)
   @ApiOperation({ summary: 'List usage records for a session' })
   @ApiParam({ name: 'sessionId', description: 'Session UUID' })
   @ApiResponse({ status: 200, description: 'List of usage records' })
@@ -36,6 +39,7 @@ export class MeteringController {
   }
 
   @Get('receipts/:sessionId')
+  @RequireScope(DelegationScope.USAGE_READ)
   @ApiOperation({ summary: 'List receipts for a session' })
   @ApiParam({ name: 'sessionId', description: 'Session UUID' })
   @ApiResponse({ status: 200, description: 'List of receipts' })

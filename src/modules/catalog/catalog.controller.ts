@@ -5,6 +5,7 @@ import { ListServicesDto } from './dto/list-services.dto';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { CompareServicesDto } from './dto/compare-services.dto';
 import { ServiceComparison } from './catalog-compare';
+import { DelegationScope, RequireScope } from '../delegation/delegation-scopes';
 import { Service } from './entities/service.entity';
 
 @ApiTags('services')
@@ -21,6 +22,7 @@ export class CatalogController {
   }
 
   @Get()
+  @RequireScope(DelegationScope.CATALOG_READ)
   @ApiOperation({ summary: 'List or search services, optionally with their tariffs' })
   @ApiResponse({ status: 200, description: 'List of services' })
   @ApiResponse({
@@ -33,6 +35,7 @@ export class CatalogController {
 
   // Declared before ':id' so "compare" is not taken for a service id.
   @Get('compare')
+  @RequireScope(DelegationScope.CATALOG_READ)
   @ApiOperation({
     summary: 'Compare services side by side on cheapest price per tariff type and SLA fields',
   })
@@ -44,6 +47,7 @@ export class CatalogController {
   }
 
   @Get(':id')
+  @RequireScope(DelegationScope.CATALOG_READ)
   @ApiOperation({ summary: 'Get service by ID' })
   @ApiParam({ name: 'id', description: 'Service UUID' })
   @ApiResponse({ status: 200, description: 'Service found' })

@@ -36,6 +36,10 @@ export default registerAs('security', () => ({
     raw: process.env.API_KEYS ?? '',
     header: process.env.API_KEY_HEADER ?? 'x-api-key',
   },
+  delegation: {
+    // Header carrying a delegated sub-key (pdk_...), see /agents/:id/delegations.
+    header: (process.env.DELEGATION_KEY_HEADER ?? 'x-delegation-key').toLowerCase(),
+  },
   csrf: {
     secret: required('CSRF_SECRET', 'dev-csrf-secret-change-me'),
     cookieName: process.env.CSRF_COOKIE_NAME ?? 'a2a.csrf',

@@ -5,6 +5,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CAPABILITY_MANIFEST_SCHEMA, ManifestValidation } from './capability-manifest';
 import { CapabilityManifestService, ManifestCaller, StoredManifest } from './capability-manifest.service';
+import { DelegationScope, RequireScope } from '../delegation/delegation-scopes';
 
 /**
  * Manifest bodies are free-form JSON validated against the manifest schema,
@@ -40,6 +41,7 @@ export class CapabilityManifestController {
   }
 
   @Put('agents/:id/manifest')
+  @RequireScope(DelegationScope.MANIFEST_WRITE)
   @Roles(Role.AGENT, Role.OPERATOR, Role.ADMIN)
   @ApiOperation({ summary: 'Publish or replace the capability manifest of an agent' })
   @ApiParam({ name: 'id', description: 'Agent UUID' })

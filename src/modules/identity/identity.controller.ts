@@ -8,6 +8,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/auth/roles.enum';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AgentHeartbeatService, HeartbeatAck, HeartbeatCaller } from './agent-heartbeat.service';
+import { DelegationScope, RequireScope } from '../delegation/delegation-scopes';
 
 @ApiTags('agents')
 @Controller('agents')
@@ -45,6 +46,7 @@ export class IdentityController {
   }
 
   @Post(':id/heartbeat')
+  @RequireScope(DelegationScope.HEARTBEAT)
   @Roles(Role.AGENT, Role.OPERATOR, Role.ADMIN, Role.SERVICE)
   @ApiOperation({
     summary: 'Report that the agent is alive; listings of agents that stop reporting are hidden',
